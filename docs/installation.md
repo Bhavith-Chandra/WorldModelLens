@@ -1,103 +1,73 @@
 # Installation
 
-**World Model Lens** requires Python 3.10 or higher. Choose your installation method below.
+World Model Lens needs **Python 3.9 or newer** (CI tests 3.9, 3.10 and 3.11).
 
-## Quick Install (pip)
-
-Install from PyPI in 10 seconds:
-
-```bash
-pip install world_model_lens
+```{note}
+World Model Lens is not on PyPI yet, so `pip install world_model_lens` will not work.
+Install it from source as shown below.
 ```
 
-## Installation Methods
+## Install from source
 
-### Option 1: pip (Recommended for Users)
-
-The standard Python package manager approach.
-
-```bash
-pip install world_model_lens
-```
-
-**Upgrade to latest version:**
-
-```bash
-pip install --upgrade world_model_lens
-```
-
-### Option 2: uv (Fastest - Recommended)
-
-[uv](https://astral.sh/blog/uv) is an ultra-fast Python package installer. If you have uv installed:
-
-```bash
-uv pip install world_model_lens
-```
-
-**Or create a new project with uv:**
-
-```bash
-uv venv --python 3.11
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-uv pip install world_model_lens
-```
-
-### Option 3: From Source (Development)
-
-For contributing or using the latest unreleased features:
-
-#### Clone the repository:
+Clone the repository and install it in editable mode from the repo root:
 
 ```bash
 git clone https://github.com/Bhavith-Chandra/WorldModelLens.git
 cd WorldModelLens
-```
-
-#### Install in editable mode with pip:
-
-```bash
 pip install -e .
 ```
 
-#### Or with uv (preferred):
+Editable mode (`-e`) means changes you make to the code take effect without reinstalling.
+
+To check it worked:
 
 ```bash
+python -c "import world_model_lens; print(world_model_lens.__version__)"
+wml --help
+```
+
+### With uv
+
+If you use [uv](https://docs.astral.sh/uv/):
+
+```bash
+git clone https://github.com/Bhavith-Chandra/WorldModelLens.git
+cd WorldModelLens
+uv venv --python 3.11
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 uv pip install -e .
 ```
 
-The `-e` flag installs in "editable" mode, so changes to the code are immediately reflected without reinstalling.
+## PyTorch
 
-## Optional Dependencies
+`torch>=2.0` is installed automatically as a dependency. If you need a specific build
+(CPU-only, or a particular CUDA version), install PyTorch first by following
+[pytorch.org](https://pytorch.org/get-started/locally/), then run `pip install -e .`.
 
-World Model Lens is modular. Install only what you need:
+## Optional extras
 
-### Visualization (`viz`)
-For enhanced plotting and visualization exports:
+Extras are installed the same way, from the repo root. Keep the quotes: some shells
+(like zsh) otherwise treat the brackets as a pattern.
 
-```bash
-pip install world_model_lens[viz]
-```
+| Extra  | Command                     | What it adds                                         |
+|--------|-----------------------------|------------------------------------------------------|
+| `viz`  | `pip install -e ".[viz]"`   | Kaleido, for exporting Plotly figures as images      |
+| `api`  | `pip install -e ".[api]"`   | FastAPI server, auth, OpenTelemetry and Prometheus   |
+| `docs` | `pip install -e ".[docs]"`  | Sphinx and the theme, to build these docs locally    |
+| `dev`  | `pip install -e ".[dev]"`   | pytest, ruff, mypy, black, for contributing          |
 
-Includes: Plotly enhanced features, Kaleido for static image export
+Install several at once with `pip install -e ".[dev,viz,docs]"`.
 
-### API Server (`api`)
-To run the FastAPI server for remote analysis:
-
-```bash
-pip install world_model_lens[api]
-```
-
-Includes: FastAPI, Uvicorn, Pydantic, authentication, monitoring
-
-### Documentation (`docs`)
-To build documentation locally:
+## Build the docs locally
 
 ```bash
-pip install world_model_lens[docs]
+pip install -e ".[docs]"
+python -m sphinx -b html docs docs/_build/html
 ```
 
-## Getting Help
+Then open `docs/_build/html/index.html` in a browser.
 
-- **Issues?** Check [GitHub Issues](https://github.com/Bhavith-Chandra/WorldModelLens/issues)
-- **Questions?** Open a [Discussion](https://github.com/Bhavith-Chandra/WorldModelLens/discussions)
-- **Docs?** Read the [full documentation](https://worldmodellens.readthedocs.io)
+## Getting help
+
+- Bugs and questions: [GitHub Issues](https://github.com/Bhavith-Chandra/WorldModelLens/issues)
+- Online docs: [worldmodellens.readthedocs.io](https://worldmodellens.readthedocs.io)
