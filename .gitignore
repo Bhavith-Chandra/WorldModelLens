@@ -145,3 +145,4 @@ outputs/
 *.pkl
 *.parquet
 *.pth.tar
+analysis/

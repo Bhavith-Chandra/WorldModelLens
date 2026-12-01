@@ -2,9 +2,11 @@
 
 ## Install
 
-Use a local editable install from this repository:
+Clone the repository and install it from the repo root (see [Installation](installation.md) for extras and uv):
 
 ```bash
+git clone https://github.com/Bhavith-Chandra/WorldModelLens.git
+cd WorldModelLens
 pip install -e .
 ```
 
