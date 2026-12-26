@@ -77,6 +77,7 @@ class WorldModelConfig:
         "contrastive_predictive",
         "ijepa",
         "vjepa",
+        "lewm",
     ] = "dreamerv3"
     n_gru_layers: int = 1
     reward_head: Literal["twohot", "gaussian", "categorical"] = "twohot"

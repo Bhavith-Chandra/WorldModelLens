@@ -28,6 +28,7 @@ from world_model_lens.backends.video_adapter import VideoWorldModelAdapter
 from world_model_lens.backends.planning_adapter import PlanningAdapter
 from world_model_lens.backends.ijepa_adapter import IJEPAAdapter
 from world_model_lens.backends.vjepa_adapter import VJEPAAdapter
+from world_model_lens.backends.lewm_adapter import LeWMAdapter
 from world_model_lens.backends.toy_video_model import ToyVideoAdapter, create_toy_video_adapter
 from world_model_lens.backends.toy_scientific_model import (
     ToyScientificAdapter,
@@ -66,6 +67,7 @@ __all__ = [
     "PlanningAdapter",
     "IJEPAAdapter",
     "VJEPAAdapter",
+    "LeWMAdapter",
     "ToyVideoAdapter",
     "ToyScientificAdapter",
     "create_toy_video_adapter",

@@ -64,13 +64,17 @@ class ForwardRunner:
         states = []
 
         is_patch_axis = False
+        adapter_obj = getattr(self.hooked, "adapter", getattr(self.hooked, "_adapter", None))
         if hasattr(self.hooked, "config"):
             family = getattr(self.hooked.config, "world_model_family", None)
             if isinstance(family, str):
                 family = family.upper()
                 if "JEPA" in family:
                     family = WorldModelFamily.JEPA
-            if family == WorldModelFamily.JEPA:
+            # Only route spatial masked-patch JEPAs (I-JEPA / V-JEPA with EMA target_encoder)
+            # into _run_forward_patch_axis; action-conditioned temporal JEPAs (e.g. LeWM) use
+            # temporal/explicit adapter methods instead.
+            if family == WorldModelFamily.JEPA and hasattr(adapter_obj, "target_encoder"):
                 is_patch_axis = True
 
         if is_patch_axis:

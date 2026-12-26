@@ -443,9 +443,9 @@ class BaseModelAdapter(ABC, nn.Module):
         return torch.stack(h_seq, dim=0), torch.stack(z_seq, dim=0)
 
 
-    def to(self, *args: Any, device: torch.device, **kwargs: Any) -> "BaseModelAdapter":
+    def to(self, *args: Any, **kwargs: Any) -> "BaseModelAdapter":
         """Move adapter to device (standard nn.Module interface)."""
-        return super().to(device)
+        return nn.Module.to(self, *args, **kwargs)
 
     def _check_capabilities(self) -> None:
         """Validate capability settings are consistent.

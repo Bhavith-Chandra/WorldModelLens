@@ -35,6 +35,7 @@ from world_model_lens.backends.dreamerv3 import DreamerV3Adapter
 from world_model_lens.backends.base_adapter import BaseModelAdapter
 from world_model_lens.backends.ha_schmidhuber import HaSchmidhuberWorldModelAdapter
 from world_model_lens.backends.iris import IRISAdapter
+from world_model_lens.backends.lewm_adapter import LeWMAdapter
 from world_model_lens.backends.planet import PlaNetAdapter
 from world_model_lens.backends.registry import REGISTRY, BackendRegistry, register
 from world_model_lens.backends.robotics import RoboticsAdapter
@@ -107,6 +108,7 @@ __all__ = [
     "PlaNetAdapter",
     "HaSchmidhuberWorldModelAdapter",
     "IRISAdapter",
+    "LeWMAdapter",
     "TDMPC2Adapter",
     "DecisionTransformerAdapter",
     "ContrastiveAdapter",
