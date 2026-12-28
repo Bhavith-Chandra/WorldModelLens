@@ -88,6 +88,9 @@ class LeWMAdapter(BaseModelAdapter, HookedRootModule):
     is bit-exact with native ``stable_worldmodel`` / ``le-wm`` execution.
     """
 
+    # HookedRootModule defines an abstract __call__. Use PyTorch dispatch.
+    __call__ = nn.Module.__call__
+
     def __init__(
         self,
         model: nn.Module,
@@ -113,9 +116,14 @@ class LeWMAdapter(BaseModelAdapter, HookedRootModule):
             is_rl_trained=False,
         )
 
-        # Resolve encoder blocks cleanly across transformers v4 (`encoder.layer`) and v5 (`layers`)
-        self._enc_blocks: nn.ModuleList = self._resolve_encoder_blocks(model.encoder)
-        self._pred_blocks: nn.ModuleList = model.predictor.transformer.layers
+    # Properties avoid registering the same modules twice in state_dict().
+    @property
+    def _enc_blocks(self) -> nn.ModuleList:
+        return self._resolve_encoder_blocks(self.model.encoder)
+
+    @property
+    def _pred_blocks(self) -> nn.ModuleList:
+        return self.model.predictor.transformer.layers
 
     @staticmethod
     def _resolve_encoder_blocks(encoder: nn.Module) -> nn.ModuleList:
@@ -186,8 +194,17 @@ class LeWMAdapter(BaseModelAdapter, HookedRootModule):
         ckpt_dir: Union[str, Path],
         device: Union[str, torch.device] = "cpu",
         freeze: bool = True,
+        *,
+        trust_config: bool = False,
     ) -> "LeWMAdapter":
-        """Load a frozen LeWM checkpoint strictly from a local folder (config.json + weights.pt)."""
+        """Load a local LeWM state dict.
+
+        Only opt in after reviewing the entire config, including nested
+        Hydra targets. Instantiation can execute arbitrary Python code.
+        For untrusted configs, construct the model yourself instead.
+        """
+        if not trust_config:
+            raise ValueError("Review config.json before passing trust_config=True")
         from hydra.utils import instantiate
 
         ckpt_path = Path(ckpt_dir)
@@ -201,8 +218,13 @@ class LeWMAdapter(BaseModelAdapter, HookedRootModule):
         with config_path.open("r", encoding="utf-8") as f:
             raw_cfg = json.load(f)
 
+        if not isinstance(raw_cfg, dict) or raw_cfg.get("_target_") not in {
+            "stable_worldmodel.wm.lewm.LeWM",
+            "stable_worldmodel.wm.lewm.lewm.LeWM",
+        }:
+            raise ValueError("Expected a stable_worldmodel LeWM config target")
+        state_dict = torch.load(weights_path, map_location="cpu", weights_only=True)
         model = instantiate(raw_cfg)
-        state_dict = torch.load(weights_path, map_location="cpu", weights_only=False)
 
         model_keys = set(model.state_dict().keys())
         if any(k.startswith("encoder.layers.") for k in model_keys) and any(
@@ -362,16 +384,49 @@ class LeWMAdapter(BaseModelAdapter, HookedRootModule):
         action_sequence: torch.Tensor,
         history_size: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """Passthrough to native ``LeWM.rollout`` (honors active PyTorch hooks)."""
-        return self.model.rollout(info, action_sequence, history_size=history_size)
+        """Roll out with a fresh conditioning cursor for each planning call."""
+        with self._planning_context(info, action_sequence):
+            return self.model.rollout(info, action_sequence, history_size=history_size)
+
+    @contextmanager
+    def _planning_context(self, info, candidates):
+        previous = getattr(self, "_lewm_plan", None)
+        batch, samples = candidates.shape[:2]
+        self._lewm_plan = (batch, samples, info["pixels"].shape[2], {})
+        try:
+            yield
+        finally:
+            self._lewm_plan = previous
 
     def get_cost(
         self,
         info_dict: Dict[str, Any],
         action_candidates: torch.Tensor,
     ) -> torch.Tensor:
-        """Passthrough to native ``LeWM.get_cost`` (CEMSolver-compatible, honors active hooks)."""
-        return self.model.get_cost(info_dict, action_candidates)
+        """Use native planning or final-frame squared distance on rollout-only LeWM.
+
+        stable-worldmodel 0.1.1 expects candidate actions including history.
+        Newer rollout-only models take past actions separately in action_history.
+        Goals are shared across candidates for each batch element.
+        """
+        info = dict(info_dict)
+        get_cost = getattr(self.model, "get_cost", None)
+        if not callable(get_cost) or callable(getattr(self.model, "criterion", None)):
+            # 0.1.1's native goal encoding loses the candidate axis. For B > 1
+            # this either fails broadcasting or pairs candidates with other goals.
+            goal = info.get("goal_emb")
+            if goal is None:
+                goal = self.model.encode({"pixels": info["goal"][:, 0]})["emb"]
+            if goal.ndim == 3:
+                goal = goal.unsqueeze(1)
+            if goal.ndim != 4 or goal.shape[0] != action_candidates.shape[0]:
+                raise ValueError("Expected goal embeddings [B,H,D] or [B,S,H,D]")
+            info["goal_emb"] = goal
+        if callable(get_cost):
+            with self._planning_context(info, action_candidates):
+                return get_cost(info, action_candidates)
+        pred = self.rollout(info, action_candidates)["predicted_emb"]
+        return (pred[:, :, -1] - info["goal_emb"][:, :, -1].detach()).square().sum(-1)
 
     def forward(
         self,
@@ -452,6 +507,8 @@ class LeWMAdapter(BaseModelAdapter, HookedRootModule):
         actions: torch.Tensor,
         hook_names: Optional[Sequence[str]] = None,
         cls_only: bool = True,
+        *,
+        activation_hook: Optional[Callable[[str, torch.Tensor], torch.Tensor]] = None,
     ) -> Tuple[torch.Tensor, Dict[str, torch.Tensor]]:
         """Run LeWM forward pass and cache requested encoder/predictor activations.
 
@@ -463,6 +520,7 @@ class LeWMAdapter(BaseModelAdapter, HookedRootModule):
                 when ``z`` is passed, or all encoder + action + predictor hooks when
                 ``pixels`` are passed).
             cls_only: If True, caches CLS token ``[:, 0, :]`` for ViT encoder blocks.
+            activation_hook: Optional batch-first WML edit applied before downstream use.
         Returns:
             ``(pred_emb, cache)`` where ``pred_emb`` has shape ``[B, T, D]``.
         """
@@ -482,18 +540,30 @@ class LeWMAdapter(BaseModelAdapter, HookedRootModule):
 
         def _make_post_hook(hname: str, is_enc: bool, is_pred_proj: bool):
             def _fn(_mod, _inp, out):
-                t = _unwrap_tensor(out).detach()
-                if is_enc and cls_only and t.ndim == 3 and hname != "enc.proj":
-                    t = t[:, 0, :]
-                if is_enc or is_pred_proj:
-                    t = t.reshape(B, T, *t.shape[1:])
-                cache[hname] = t
+                raw = _unwrap_tensor(out)
+                cls = is_enc and cls_only and raw.ndim == 3 and hname != "enc.proj"
+                value = raw[:, 0] if cls else raw
+                view = value.reshape(B, T, *value.shape[1:]) if is_enc or is_pred_proj else value
+                if activation_hook is None:
+                    cache[hname] = view.detach()
+                    return None
+                edited = activation_hook(hname, view).reshape_as(value)
+                cache[hname] = edited.reshape_as(view).detach()
+                if cls:
+                    tokens = raw.clone()
+                    tokens[:, 0] = edited
+                    edited = tokens
+                return (edited, *out[1:]) if isinstance(out, tuple) else edited
 
             return _fn
 
         def _make_pre_hook(hname: str):
             def _fn(_mod, inp):
-                cache[hname] = inp[0].detach()
+                value = inp[0]
+                if activation_hook is not None:
+                    value = activation_hook(hname, value)
+                cache[hname] = value.detach()
+                return (value, *inp[1:])
 
             return _fn
 
@@ -548,8 +618,12 @@ class LeWMAdapter(BaseModelAdapter, HookedRootModule):
     ):
         """Context manager installing temporary AdaLN interventions on predictor blocks.
 
-        Works seamlessly with ``predict()``, ``forward()``, ``rollout()``, and
-        ``get_cost()`` (so closed-loop ``CEMSolver`` planning uses the exact same hooks).
+        For planning, call adapter.rollout or adapter.get_cost so the timeline
+        resets per call. Supply [B, H-1+T, D] or [B*S, H-1+T, D] replacements
+        including past actions, in batch-major candidate order. T counts
+        future predictions. With stable-worldmodel 0.1.1, the candidate
+        tensor already includes past actions. A single time
+        step denotes a constant override. Use native get_cost only where available.
 
         Args:
             cond_override: Mapping ``layer_idx -> tensor`` replacing the AdaLN
@@ -566,14 +640,30 @@ class LeWMAdapter(BaseModelAdapter, HookedRootModule):
             combined_scales[int(idx)] = 0.0
 
         def _make_cond_pre_hook(replacement: torch.Tensor):
+            # Each hook needs its own cursor, including in nested contexts.
+            key = object()
+
             def _pre(_mod, inp):
-                # Support dynamic sequence length T <= replacement.shape[1] during rollout
                 c_in = inp[0]
-                t_len = c_in.shape[1]
-                rep = replacement[:, :t_len] if replacement.shape[1] >= t_len else replacement
-                if rep.shape[0] == 1 and c_in.shape[0] > 1:
-                    rep = rep.expand(c_in.shape[0], -1, -1)
-                return (rep,)
+                n, length, dim = c_in.shape
+                if replacement.ndim != 3 or replacement.shape[-1] != dim:
+                    raise ValueError("Expected conditioning [batch, time, hidden]")
+                plan = getattr(self, "_lewm_plan", None)
+                end = length
+                rep = replacement
+                if plan is not None:
+                    batch, samples, history, cursors = plan
+                    end = cursors.get(key, history)
+                    cursors[key] = end + 1
+                    if rep.shape[0] == batch and n == batch * samples:
+                        rep = rep.repeat_interleave(samples, dim=0)
+                if rep.shape[0] not in (1, n):
+                    raise ValueError("Conditioning batch does not match candidates")
+                if rep.shape[1] == 1:
+                    return (rep.expand(n, length, dim),)
+                if end < length or rep.shape[1] < end:
+                    raise ValueError("Conditioning does not cover the action window")
+                return (rep[:, end - length:end].expand(n, length, dim),)
 
             return _pre
 

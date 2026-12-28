@@ -65,6 +65,8 @@ class ForwardRunner:
 
         is_patch_axis = False
         adapter_obj = getattr(self.hooked, "adapter", getattr(self.hooked, "_adapter", None))
+        if getattr(getattr(adapter_obj, "config", None), "backend", None) == "lewm":
+            return self._run_lewm(adapter_obj, obs_seq, action_seq, cache, names_filter)
         if hasattr(self.hooked, "config"):
             family = getattr(self.hooked.config, "world_model_family", None)
             if isinstance(family, str):
@@ -345,5 +347,38 @@ class ForwardRunner:
             states=states,
             env_name=self.hooked.name,
             episode_id=f"run_spatial_{uuid.uuid4().hex[:8]}",
+            imagined=False,
+        )
+
+    def _run_lewm(self, adapter, obs, actions, cache, names_filter) -> LatentTrajectory:
+        """Teacher-forced context. Each frame t predicts t+1 using the action leaving t."""
+        steps = len(obs)
+        if obs.ndim != 4 or not steps or actions.shape != (steps, adapter.config.d_action):
+            raise ValueError("LeWM expects [T,C,H,W] and one [T,d_action] action sequence")
+        limit = getattr(adapter.model.predictor, "num_frames", None)
+        if limit is not None and steps > limit:
+            raise ValueError(f"LeWM context exceeds {limit} frames. Use adapter.rollout instead.")
+
+        def apply(name, batch):
+            frames = []
+            for t, frame in enumerate(batch[0]):
+                ctx = HookContext(timestep=t, component=name)
+                frames.append(self._cache_tensor(name, t, frame, ctx, cache, names_filter))
+            return torch.stack(frames).unsqueeze(0)
+
+        predictions, activations = adapter.run_with_cache(
+            obs.unsqueeze(0), actions.unsqueeze(0), activation_hook=apply
+        )
+        states = []
+        for t, encoding in enumerate(activations["enc.proj"][0]):
+            state = self.hooked._build_state(
+                h=encoding, z_post_prob=encoding, z_prior_prob=predictions[0, t],
+                t=t, action_seq=actions,
+            )
+            state.obs_encoding = encoding
+            state.metadata["prediction_timestep"] = t + 1
+            states.append(state)
+        return LatentTrajectory(
+            states=states, env_name=self.hooked.name, episode_id=f"lewm_{uuid.uuid4().hex[:8]}",
             imagined=False,
         )

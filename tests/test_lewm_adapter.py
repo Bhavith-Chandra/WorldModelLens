@@ -204,6 +204,82 @@ class TestLeWMAdapterUnit(unittest.TestCase):
         self.raw_model = _MockLeWM(d=32, enc_depth=4, pred_depth=3, d_action=6).eval()
         self.adapter = LeWMAdapter(self.raw_model)
 
+    def test_untrusted_config(self) -> None:
+        with self.assertRaisesRegex(ValueError, "trust_config"):
+            LeWMAdapter.from_checkpoint("untrusted")
+
+    def test_public_runner(self) -> None:
+        from world_model_lens.core.hooks import HookPoint
+
+        wm = wml.HookedWorldModel(adapter=self.adapter, config=self.adapter.config)
+        px, actions = torch.randn(3, 3, 32, 32), torch.randn(3, 6)
+        with self.assertRaisesRegex(ValueError, "requires actions"):
+            wm.run_with_cache(px)
+        expected, native = self.adapter.run_with_cache(px[None], actions[None])
+        world, latent, cache = wm.run_with_cache(px, actions)
+        self.assertEqual(len(world.states), 3)
+        for t in range(3):
+            torch.testing.assert_close(latent.states[t].z_prior, expected[0, t])
+            for name, values in native.items():
+                torch.testing.assert_close(cache[name, t], values[0, t])
+        hook = HookPoint("act.embed", lambda x, ctx: torch.zeros_like(x), timestep=1)
+        _, patched = wm.run_with_hooks(px, actions, fwd_hooks=[hook], return_cache=True)
+        self.assertFalse(torch.equal(patched["pred.out_proj", 1], cache["pred.out_proj", 1]))
+        torch.testing.assert_close(patched["pred.out_proj", 0], cache["pred.out_proj", 0])
+        self.assertEqual(_count_active_hooks(self.raw_model), 0)
+
+    def test_rollout_only_cost(self) -> None:
+        info = {"pixels": torch.randn(2, 1, 2, 3, 32, 32),
+                "goal": torch.randn(2, 1, 1, 3, 32, 32)}
+        actions = torch.randn(2, 3, 4, 6)
+        expected = self.adapter.get_cost(info, actions)
+        self.raw_model.get_cost = None
+        torch.testing.assert_close(self.adapter.get_cost(info, actions), expected)
+
+    def test_short_override_cleans_up(self) -> None:
+        with self.assertRaisesRegex(ValueError, "action window"):
+            with self.adapter.adaln_intervention(cond_override={0: torch.zeros(1, 2, 32)}):
+                self.adapter(torch.zeros(1, 3, 32), torch.zeros(1, 3, 6))
+        self.assertEqual(_count_active_hooks(self.raw_model), 0)
+
+    def test_candidate_goal_axis(self) -> None:
+        # Reproduce the 0.1.1 criterion: goal_emb must retain a candidate axis.
+        model = self.raw_model
+        model.criterion = lambda info: None
+        info = {"pixels": torch.randn(2, 1, 2, 3, 32, 32),
+                "goal": torch.randn(2, 1, 1, 3, 32, 32)}
+        actions = torch.randn(2, 3, 4, 6)
+        expected = model.get_cost(info, actions)
+
+        def native_cost(data, candidates):
+            pred = model.rollout(data, candidates)["predicted_emb"]
+            goal = data["goal_emb"][..., -1:, :].expand_as(pred)
+            return (pred[:, :, -1] - goal[:, :, -1]).square().sum(-1)
+
+        model.get_cost = native_cost
+        torch.testing.assert_close(self.adapter.get_cost(info, actions), expected)
+        self.assertNotIn("goal_emb", info)
+
+    def test_window_progression_and_reset(self) -> None:
+        info = {"pixels": torch.zeros(2, 1, 2, 3, 32, 32)}
+        actions = torch.zeros(2, 3, 3, 6)
+        module = self.adapter._pred_blocks[0].adaLN_modulation
+        dim = next(m.in_features for m in module.modules() if isinstance(m, nn.Linear))
+        rep = torch.arange(8.).reshape(2, 4, 1).expand(2, 4, dim)
+        seen = []
+        with self.adapter.adaln_intervention(cond_override={0: rep}):
+            handle = module.register_forward_pre_hook(lambda m, args: seen.append(args[0]))
+            try:
+                for _ in range(2):
+                    with self.adapter._planning_context(info, actions):
+                        for start in range(3):
+                            module(torch.zeros(6, 2, dim))
+                            expected = rep[:, start:start + 2].repeat_interleave(3, dim=0)
+                            torch.testing.assert_close(seen[-1], expected)
+            finally:
+                handle.remove()
+        self.assertEqual(_count_active_hooks(self.raw_model), 0)
+
     def test_registry_and_config(self) -> None:
         self.assertIn("lewm", wml.REGISTRY)
         self.assertIs(wml.REGISTRY.get("lewm"), LeWMAdapter)
@@ -340,7 +416,9 @@ class TestLeWMCheckpointIntegration(unittest.TestCase):
         if not env_path or not Path(env_path).exists():
             raise unittest.SkipTest("Set LEWM_CKPT_DIR to run real LeWM checkpoint parity tests.")
         device = "cuda" if torch.cuda.is_available() else "cpu"
-        cls.adapter = LeWMAdapter.from_checkpoint(env_path, device=device, freeze=True)
+        cls.adapter = LeWMAdapter.from_checkpoint(
+            env_path, device=device, freeze=True, trust_config=True
+        )
 
     def test_checkpoint_hooks_and_patching_parity(self) -> None:
         device = next(self.adapter.model.parameters()).device
@@ -357,6 +435,27 @@ class TestLeWMCheckpointIntegration(unittest.TestCase):
         pred, cache = self.adapter.run_with_cache(px, act)
         self.assertEqual(torch.max(torch.abs(pred - native_pred)).item(), 0.0)
         self.assertEqual(len(self.adapter.encoder_hook_names), 15)
+        self.assertEqual(_count_active_hooks(self.adapter.model), 0)
+
+        with torch.inference_mode():
+            alt = torch.randn_like(act)
+            expected = self.adapter.forward(native_z, alt)
+            patched = self.adapter.run_adaln_patch(
+                native_z, act, alt, list(range(self.adapter.num_predictor_layers))
+            )
+            torch.testing.assert_close(patched, expected)
+            candidates = torch.randn(1, 2, 5, act.size(-1), device=device)
+            pixels = px[:, None, :1].expand(-1, 2, -1, -1, -1, -1)
+            def rollout(a):
+                return self.adapter.rollout({"pixels": pixels.clone()}, a)["predicted_emb"]
+
+            target = rollout(candidates)
+            tr = self.adapter.model.predictor.transformer
+            cond = tr.cond_proj(self.adapter.encode_actions(candidates.flatten(0, 1)))
+            overrides = dict.fromkeys(range(self.adapter.num_predictor_layers), cond)
+            with self.adapter.adaln_intervention(cond_override=overrides):
+                actual = rollout(torch.zeros_like(candidates))
+            torch.testing.assert_close(actual, target)
         self.assertEqual(_count_active_hooks(self.adapter.model), 0)
 
         lens_final = self.adapter.logit_lens(cache["pred.blocks.5.resid_post"])
