@@ -346,6 +346,8 @@ class HookedWorldModel:
             runner = ForwardRunner(self)
             action_seq = actions
             if action_seq is None:
+                if getattr(getattr(self.adapter, "config", None), "backend", None) == "lewm":
+                    raise ValueError("LeWM requires actions")
                 action_seq = torch.zeros((T, 1), device=observations.device)
             latent_traj = runner.run_forward(
                 observations,
