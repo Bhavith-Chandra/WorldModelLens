@@ -226,7 +226,6 @@ def _print_analysis_profile(console: Console, mode: str, caps) -> None:
                 "Yes" if (caps and caps.uses_actions) else "No",
                 "actions",
             ),
-            ("Safety Audit", "Yes" if (caps and caps.has_reward_head) else "No", "reward head"),
         ]
     else:
         analyses = [
