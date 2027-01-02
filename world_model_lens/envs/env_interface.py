@@ -16,10 +16,6 @@ import torch
 from world_model_lens import HookedWorldModel
 from world_model_lens.core.latent_trajectory import LatentTrajectory
 from world_model_lens.core.activation_cache import ActivationCache
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from world_model_lens.core.lazy_trajectory import TrajectoryDataset
 
 
 class EpisodeCollector:
@@ -157,8 +153,8 @@ class EpisodeCollector:
         policy: Optional[Callable] = None,
         seed: Optional[int] = None,
         max_steps: int = 1000,
-    ) -> "TrajectoryDataset":
-        """Collect multiple episodes into a dataset.
+    ) -> List[LatentTrajectory]:
+        """Collect multiple episodes.
 
         Args:
             n_episodes: Number of episodes to collect.
@@ -167,10 +163,8 @@ class EpisodeCollector:
             max_steps: Max steps per episode.
 
         Returns:
-            TrajectoryDataset containing all episodes.
+            List with one LatentTrajectory per episode.
         """
-        from world_model_lens.hub import TrajectoryDataset
-
         trajectories = []
         for i in range(n_episodes):
             ep_seed = (seed + i) if seed is not None else None
@@ -182,4 +176,4 @@ class EpisodeCollector:
             traj.episode_id = i
             trajectories.append(traj)
 
-        return TrajectoryDataset(trajectories)
+        return trajectories

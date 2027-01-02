@@ -52,7 +52,7 @@ Extras are installed the same way, from the repo root. Keep the quotes: some she
 | Extra  | Command                     | What it adds                                         |
 |--------|-----------------------------|------------------------------------------------------|
 | `viz`  | `pip install -e ".[viz]"`   | Kaleido, for exporting Plotly figures as images      |
-| `api`  | `pip install -e ".[api]"`   | FastAPI server, auth, OpenTelemetry and Prometheus   |
+| `monitoring` | `pip install -e ".[monitoring]"` | OpenTelemetry, Prometheus and psutil      |
 | `docs` | `pip install -e ".[docs]"`  | Sphinx and the theme, to build these docs locally    |
 | `dev`  | `pip install -e ".[dev]"`   | pytest, ruff, mypy, black, for contributing          |
 

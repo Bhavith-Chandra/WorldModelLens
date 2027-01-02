@@ -708,13 +708,6 @@ def test_hub_package_exports_weights_downloader():
     assert hasattr(hub, "WeightsDownloader")
 
 
-def test_hub_package_exports_trajectory_hub():
-    """world_model_lens.hub must export TrajectoryHub and TrajectoryDataset."""
-
-    assert hasattr(hub, "TrajectoryHub")
-    assert hasattr(hub, "TrajectoryDataset")
-
-
 # ─────────────────────────────────────────────────────────────────────────────
 # Network-dependent tests (skipped by default — run with: pytest -m network)
 # ─────────────────────────────────────────────────────────────────────────────

@@ -46,7 +46,7 @@ It wraps any world model in a `HookedWorldModel` that exposes:
 
 - **Activation caching** — capture every intermediate representation during a forward pass
 - **Hook system** — intercept and modify activations at any point
-- **Analysis tools** — probing, patching, causal tracing, safety checks, and more
+- **Analysis tools** — probing, patching, causal tracing, and more
 
 The library is designed around a minimal interface: any model that implements `encode()` and
 `dynamics()` works. RL-specific features (actions, rewards) are optional.
@@ -135,8 +135,6 @@ See the {doc}`glossary` for a full reference of terms used across the library.
 | `probing` | Linear probes, geometry analysis, temporal memory probing |
 | `patching` | Activation patching, causal tracing, circuit discovery |
 | `causal` | Formal causal effect estimation and trajectory attribution |
-| `sae` | Sparse autoencoder training and evaluation |
-| `safety` | OOD detection, hallucination analysis, safety auditing |
 | `branching` | Imagination branching and counterfactual rollouts |
 | `visualization` | Latent space plots, prediction visualizations, intervention maps |
 | `cli` | `wml` command-line interface |

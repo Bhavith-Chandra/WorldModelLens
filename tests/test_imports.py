@@ -15,12 +15,6 @@ MODULES = sorted(
     for path in PACKAGE_ROOT.rglob("*.py")
 )
 
-OPTIONAL_DEPENDENCIES = {
-    "world_model_lens.collaboration": "zarr",
-    "world_model_lens.deployment.api": "fastapi",
-    "world_model_lens.deployment.demo": "gradio",
-}
-
 KNOWN_BROKEN = {
     "world_model_lens.backends.diffusion": "uses a WorldModelMetadata API that does not exist",
 }
@@ -35,7 +29,4 @@ def _param(module):
 
 @pytest.mark.parametrize("module", [_param(m) for m in MODULES])
 def test_module_imports(module):
-    for prefix, dependency in OPTIONAL_DEPENDENCIES.items():
-        if module == prefix or module.startswith(prefix + "."):
-            pytest.importorskip(dependency)
     importlib.import_module(module)
