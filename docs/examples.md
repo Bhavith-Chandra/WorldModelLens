@@ -129,6 +129,6 @@ Most examples use synthetic/random data. Shapes and workflow should match; exact
 
 ## Related Docs
 
-- [Getting Started](C:\Users\user\Desktop\WorldModelLens\docs\getting-started.md)
-- [API Index](C:\Users\user\Desktop\WorldModelLens\docs\api\index.md)
-- [Glossary](C:\Users\user\Desktop\WorldModelLens\docs\glossary.md)
+- [Getting Started](getting-started.md)
+- [API reference](api/index.md)
+- [Glossary](glossary.md)

@@ -19,8 +19,8 @@
 - `world_model_lens.backends.dreamerv3.DreamerV3Adapter`
 
 Related API pages:
-- [core.md](C:\Users\user\Desktop\WorldModelLens\docs\api\core.md)
-- [backends.md](C:\Users\user\Desktop\WorldModelLens\docs\api\backends.md)
+- [Core API](../api/core.md)
+- [Backends API](../api/backends.md)
 
 ## What It Does
 
@@ -78,5 +78,5 @@ If this example is unclear, the rest of the examples will be harder to reason ab
 
 ## Next Examples
 
-- [analysis-techniques.md](C:\Users\user\Desktop\WorldModelLens\docs\examples\analysis-techniques.md) for probing, patching, and branching
-- [advanced-analysis.md](C:\Users\user\Desktop\WorldModelLens\docs\examples\advanced-analysis.md) once you are comfortable reading cache outputs
+- [Core Analysis Techniques](analysis-techniques.md) for probing, patching, and branching
+- [Advanced Analysis](advanced-analysis.md) once you are comfortable reading cache outputs

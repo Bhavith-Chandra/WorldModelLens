@@ -1,6 +1,6 @@
 # Contributing to World Model Lens
 
-Thanks you for choosing to contribute to World Model Lens. This guide covers how to set up the repo, what gets checked on a pull
+Thank you for choosing to contribute to World Model Lens! This guide covers how to set up the repo, what gets checked on a pull
 request, how we name branches and write PRs, and how to add support for a new architecture.
 
 Please also read our [Code of Conduct](CODE_OF_CONDUCT.md).

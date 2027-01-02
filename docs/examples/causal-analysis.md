@@ -18,9 +18,9 @@
 - `world_model_lens.causal.rollout_comparison`
 
 Related API pages:
-- [causal.md](C:\Users\user\Desktop\WorldModelLens\docs\api\causal.md)
-- [patching.md](C:\Users\user\Desktop\WorldModelLens\docs\api\patching.md)
-- [branching.md](C:\Users\user\Desktop\WorldModelLens\docs\api\branching.md)
+- [Causal API](../api/causal.md)
+- [Patching API](../api/patching.md)
+- [Branching API](../api/branching.md)
 
 ## Workflow
 

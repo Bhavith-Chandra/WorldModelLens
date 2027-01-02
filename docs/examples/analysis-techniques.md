@@ -19,8 +19,8 @@ These three examples introduce the main interpretability workflows: probing for 
 - cached activations from `HookedWorldModel`
 
 Related API pages:
-- [probing.md](C:\Users\user\Desktop\WorldModelLens\docs\api\probing.md)
-- [core.md](C:\Users\user\Desktop\WorldModelLens\docs\api\core.md)
+- [Probing API](../api/probing.md)
+- [Core API](../api/core.md)
 
 ### How To Run
 
@@ -71,18 +71,10 @@ Use probing when the question is: "What information is present in this represent
 - `world_model_lens.patching.TemporalPatcher`
 - cached clean and corrupted runs
 
-### Sparse Autoencoder Note
-
-This repository includes several Sparse Autoencoder (SAE) implementations used
-for disentangling latent features. See the API page for details and examples:
-
-- `docs/api/analysis.md` -> Sparse Autoencoders (SAE)
-  - Example usage and notes: `docs/api/analysis.md`
-
 
 Related API pages:
-- [patching.md](C:\Users\user\Desktop\WorldModelLens\docs\api\patching.md)
-- [core.md](C:\Users\user\Desktop\WorldModelLens\docs\api\core.md)
+- [Patching API](../api/patching.md)
+- [Core API](../api/core.md)
 
 ### How To Run
 
@@ -128,8 +120,8 @@ Use patching when the question is: "Which component or timestep is causally resp
 - trajectory states from a recorded run
 
 Related API pages:
-- [branching.md](C:\Users\user\Desktop\WorldModelLens\docs\api\branching.md)
-- [core.md](C:\Users\user\Desktop\WorldModelLens\docs\api\core.md)
+- [Branching API](../api/branching.md)
+- [Core API](../api/core.md)
 
 ### How To Run
 
@@ -168,5 +160,5 @@ Use branching when the question is: "What futures does the model consider plausi
 
 ## Next Examples
 
-- [advanced-analysis.md](C:\Users\user\Desktop\WorldModelLens\docs\examples\advanced-analysis.md)
-- [causal-analysis.md](C:\Users\user\Desktop\WorldModelLens\docs\examples\causal-analysis.md)
+- [Advanced Analysis](advanced-analysis.md)
+- [Causal Analysis](causal-analysis.md)
