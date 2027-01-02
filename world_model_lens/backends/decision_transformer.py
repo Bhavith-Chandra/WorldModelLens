@@ -1,18 +1,13 @@
-"""Decision Transformer adapter implementation.
+"""Decision Transformer adapter.
 
-Reference: "Decision Transformer: Reinforcement Learning via Sequence Modeling" (Chen et al., 2021)
+This module contains a simplified version of Decision Transformer (Chen et al., 2021). It treats a
+trajectory as a sequence of (return-to-go, state, action) and predicts the next action with a
+GPT-style transformer.
 
-Decision Transformer treats RL as a sequence modeling problem:
-- Uses GPT-style transformer to predict actions
-- Conditions on (return-to-go, state, action) tokens
-- No explicit dynamics model - pure supervised learning of trajectory
-- Can be used as a world model by predicting future states
-
-Key characteristics:
-- Transformer-based (no recurrent state needed)
-- Token-based: encodes (R, s, a) as discrete tokens
-- Autoregressive prediction of actions
-- Can be used as world model by predicting state tokens
+References:
+    - Paper: `Decision Transformer: Reinforcement Learning via Sequence Modeling
+      <https://arxiv.org/abs/2106.01345>`__
+    - Code: `kzl/decision-transformer <https://github.com/kzl/decision-transformer>`__
 """
 
 from typing import List, Optional, Tuple
@@ -24,7 +19,7 @@ from world_model_lens.core.types import WorldModelFamily
 
 
 class DecisionTransformerEmbedding(nn.Module):
-    """Embedding layer for Decision Transformer."""
+    """Linear embeddings for returns, states and actions, plus a time step embedding."""
 
     def __init__(
         self,
@@ -57,7 +52,7 @@ class DecisionTransformerEmbedding(nn.Module):
 
 
 class DecisionTransformerBlock(nn.Module):
-    """Transformer block for Decision Transformer."""
+    """Pre-norm transformer block. Attention is not causal."""
 
     def __init__(self, d_model: int, n_head: int, d_ff: int, dropout: float = 0.1):
         super().__init__()
@@ -78,7 +73,7 @@ class DecisionTransformerBlock(nn.Module):
 
 
 class DecisionTransformer(nn.Module):
-    """GPT-style transformer for Decision Transformer."""
+    """Transformer over (return, state, action) with an action head and a state head."""
 
     def __init__(
         self,
@@ -124,16 +119,11 @@ class DecisionTransformer(nn.Module):
 
 
 class DecisionTransformerAdapter(BaseModelAdapter):
-    """Adapter for Decision Transformer.
+    """Simplified adapter for Decision Transformer.
 
-    Transformer-based RL that treats trajectory as a sequence.
-    Can be used as a world model by predicting state transitions.
-
-    Architecture:
-    - GPT-style transformer
-    - Token embeddings for (return, state, action)
-    - Autoregressive action prediction
-    - Can predict future states for world modeling
+    Decision Transformer is a policy, not a world model. To use it as one, this adapter steps
+    forward with the state prediction head. Both ``h`` and ``z`` are the raw state, [batch, d_obs].
+    No trained weights are provided.
     """
 
     def __init__(self, config: AdapterConfig):

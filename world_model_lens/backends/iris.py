@@ -1,7 +1,11 @@
-"""IRIS adapter implementation.
+"""IRIS adapter.
 
-IRIS uses VQVAE to discretize observations, then a GPT-style
-transformer predicts next tokens.
+This module contains a simplified version of IRIS (Micheli et al., 2022). IRIS turns each frame into
+discrete tokens with an autoencoder, then predicts the next tokens with a GPT-style transformer.
+
+References:
+    - Paper: `Transformers are Sample-Efficient World Models <https://arxiv.org/abs/2209.00588>`__
+    - Code: `eloialonso/iris <https://github.com/eloialonso/iris>`__
 """
 
 from typing import Any, Dict, List, Optional, Tuple, cast
@@ -13,6 +17,8 @@ from world_model_lens.backends.base_adapter import BaseModelAdapter, AdapterConf
 
 
 class VectorQuantizer(nn.Module):
+    """Replace each vector with its nearest codebook entry (straight-through gradient)."""
+
     def __init__(self, n_e: int, e_dim: int):
         super().__init__()
         self.n_e = n_e
@@ -35,6 +41,8 @@ class VectorQuantizer(nn.Module):
 
 
 class VQVAEEncoder(nn.Module):
+    """MLP encoder followed by a :class:`VectorQuantizer`. Gives one token per observation."""
+
     def __init__(self, d_obs: int, d_h: int, n_e: int = 512):
         super().__init__()
         self.encoder = nn.Sequential(
@@ -54,6 +62,8 @@ class VQVAEEncoder(nn.Module):
 
 
 class TransformerBlock(nn.Module):
+    """Pre-norm transformer block. Attention is not causal."""
+
     def __init__(self, d_model: int, n_head: int, dropout: float = 0.1):
         super().__init__()
         self.attn = nn.MultiheadAttention(d_model, n_head, dropout=dropout, batch_first=True)
@@ -73,6 +83,8 @@ class TransformerBlock(nn.Module):
 
 
 class IRISTransformer(nn.Module):
+    """Transformer over the token history. Returns the next-token logits and hidden states."""
+
     def __init__(
         self, d_model: int, n_layers: int, n_head: int, vocab_size: int, dropout: float = 0.1
     ):
@@ -102,6 +114,8 @@ class IRISTransformer(nn.Module):
 
 
 class IRISRewardHead(nn.Module):
+    """MLP that predicts one reward value from the transformer's hidden state."""
+
     def __init__(self, d_model: int):
         super().__init__()
         self.fc = nn.Sequential(
@@ -115,6 +129,8 @@ class IRISRewardHead(nn.Module):
 
 
 class IRISContinueHead(nn.Module):
+    """Linear layer that predicts the continue logit from the transformer's hidden state."""
+
     def __init__(self, d_model: int):
         super().__init__()
         self.fc = nn.Linear(d_model, 1)
@@ -124,9 +140,10 @@ class IRISContinueHead(nn.Module):
 
 
 class IRISAdapter(BaseModelAdapter):
-    """IRIS: Image Reinforcement with Implicit Skills.
+    """Simplified adapter for IRIS.
 
-    Transformer-based world model with VQVAE discretization.
+    Here ``h`` is the history of tokens so far, [batch, time], and ``z`` is the next token as a
+    one-hot vector, [batch, vocab_size].
     """
 
     def __init__(
@@ -256,17 +273,17 @@ class IRISAdapter(BaseModelAdapter):
         return cast(torch.Tensor, self.reward_head(feat))
 
     def predict_continue(self, h: torch.Tensor, z: Optional[torch.Tensor] = None) -> torch.Tensor:
-        """Predict continue probability from history."""
+        """Predict the continue logit from history."""
         feat = self._get_transformer_h(h)
         return cast(torch.Tensor, self.continue_head(feat))
 
     def actor_forward(self, h: torch.Tensor, z: Optional[torch.Tensor] = None) -> torch.Tensor:
-        """Predict action logits from history."""
+        """Placeholder. Returns logits over tokens, not over actions."""
         feat = self._get_transformer_h(h)
         return cast(torch.Tensor, self.transformer.head(feat))
 
     def critic_forward(self, h: torch.Tensor, z: Optional[torch.Tensor] = None) -> torch.Tensor:
-        """Predict value from history."""
+        """Placeholder. Returns the output of the reward head, not a value estimate."""
         feat = self._get_transformer_h(h)
         return cast(
             torch.Tensor, self.reward_head(feat)

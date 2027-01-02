@@ -1,3 +1,14 @@
+"""I-JEPA adapter.
+
+This module contains the adapter for I-JEPA (Assran et al., 2023). I-JEPA sees part of an image
+and predicts the embeddings of the patches it cannot see. It does not predict pixels.
+
+References:
+    - Paper: `Self-Supervised Learning from Images with a Joint-Embedding Predictive Architecture
+      <https://arxiv.org/abs/2301.08243>`__
+    - Code: `facebookresearch/ijepa <https://github.com/facebookresearch/ijepa>`__
+"""
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -38,6 +49,8 @@ class PatchEmbed(nn.Module):
 
 
 class Attention(nn.Module):
+    """Multi-head self-attention with hooks on the queries, keys, values, pattern and output."""
+
     def __init__(self, dim, num_heads=8, qkv_bias=False, attn_drop=0.0, proj_drop=0.0):
         super().__init__()
         self.num_heads = num_heads
@@ -88,6 +101,8 @@ class Attention(nn.Module):
 
 
 class Block(nn.Module):
+    """Pre-norm transformer block with hooks on the residual stream and the MLP."""
+
     def __init__(self, dim, num_heads, mlp_ratio=4.0, qkv_bias=False, drop=0.0, attn_drop=0.0):
         super().__init__()
         self.norm1 = nn.LayerNorm(dim)
@@ -123,6 +138,8 @@ class Block(nn.Module):
 
 
 class VisionTransformer(nn.Module):
+    """ViT used for both the context encoder and the target encoder."""
+
     def __init__(
         self, img_size=224, patch_size=16, in_chans=3, embed_dim=192, depth=6, num_heads=3
     ):
@@ -283,7 +300,17 @@ class IJEPAPredictor(HookedRootModule):
 
 @register("ijepa", WorldModelFamily.JEPA, "Image Joint-Embedding Predictive Architecture")
 class IJEPAAdapter(BaseModelAdapter, HookedRootModule):
-    """Architecturally correct adapter for I-JEPA."""
+    """Adapter for I-JEPA.
+
+    The model has three parts:
+
+    - ``context_encoder``: a ViT that encodes the visible patches
+    - ``target_encoder``: a copy of the context encoder, updated by EMA, that encodes the full image
+    - ``predictor``: a smaller ViT that predicts the target embeddings from the context embeddings
+
+    ``encode`` picks a random context/target mask the first time it is called and keeps using it.
+    ``dynamics`` predicts the target patches of that same mask, so call ``encode`` first.
+    """
 
     def __init__(self, config: WorldModelConfig):
         BaseModelAdapter.__init__(self, config)
@@ -507,11 +534,13 @@ class IJEPAAdapter(BaseModelAdapter, HookedRootModule):
     def transition(
         self, h: torch.Tensor, z: torch.Tensor, action: Optional[torch.Tensor] = None
     ) -> torch.Tensor:
+        """Return ``h`` unchanged. I-JEPA works on single images and has no time step."""
         return h
 
     def initial_state(
         self, batch_size: int = 1, device: Optional[torch.device] = None
     ) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Return zero context and target embeddings sized to the current mask."""
         grid_size = self.context_encoder.patch_embed.grid_size
         num_patches = self.context_encoder.patch_embed.n_patches
 

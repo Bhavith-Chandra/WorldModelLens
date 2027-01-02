@@ -20,6 +20,10 @@ Design choices:
 
 Official checkpoints (``agent.pkl``) are read with a restricted unpickler that
 only allows numpy array reconstruction. No JAX install is needed.
+
+References:
+    - Paper: `Mastering Diverse Domains through World Models <https://arxiv.org/abs/2301.04104>`__
+    - Code: `danijar/dreamerv3 <https://github.com/danijar/dreamerv3>`__
 """
 
 from __future__ import annotations

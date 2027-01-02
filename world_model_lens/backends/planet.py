@@ -1,19 +1,13 @@
-"""PlaNet adapter implementation.
+"""PlaNet adapter.
 
-Reference: "PlaNet: Learning Latent Dynamics for Planning from Pixels" (Hafner et al., 2019)
+This module contains a simplified version of PlaNet (Hafner et al., 2018). PlaNet learns a recurrent
+state-space model (RSSM) from images and picks actions by planning in the latent space. The Dreamer
+models are built on the same RSSM.
 
-PlaNet was the predecessor to Dreamer and introduced:
-- Latent RSSM: recurrent state-space model with discrete latent variables
-- Planning at the latent level using model predictive control (MPC)
-- Learning from images without decoder (reward prediction only)
-
-Key differences from Dreamer:
-- No decoder (learns only from reward)
-- Uses image-based latent planning
-- Pure model-based RL without policy gradient
-- Simpler architecture than DreamerV2+
-
-This adapter implements the latent dynamics model from PlaNet.
+References:
+    - Paper: `Learning Latent Dynamics for Planning from Pixels
+      <https://arxiv.org/abs/1811.04551>`__
+    - Code: `google-research/planet <https://github.com/google-research/planet>`__
 """
 
 from typing import List, Optional, Tuple
@@ -25,7 +19,7 @@ from world_model_lens.core.types import WorldModelFamily
 
 
 class PlaNetEncoder(nn.Module):
-    """PlaNet CNN encoder for images."""
+    """Convolutional image encoder. Expects 96x96 images."""
 
     def __init__(self, in_channels: int = 3, hidden_dim: int = 400):
         super().__init__()
@@ -49,7 +43,7 @@ class PlaNetEncoder(nn.Module):
 
 
 class PlaNetDynamics(nn.Module):
-    """PlaNet RSSM dynamics (prior) model."""
+    """GRU step followed by an MLP that predicts the prior mean."""
 
     def __init__(self, d_h: int, d_z: int, d_action: int):
         super().__init__()
@@ -68,7 +62,7 @@ class PlaNetDynamics(nn.Module):
 
 
 class PlaNetPosterior(nn.Module):
-    """PlaNet posterior model (encoder output)."""
+    """MLP that predicts the posterior mean and log standard deviation from (obs, h)."""
 
     def __init__(self, d_obs: int, d_h: int, d_z: int):
         super().__init__()
@@ -86,7 +80,7 @@ class PlaNetPosterior(nn.Module):
 
 
 class PlaNetRewardPredictor(nn.Module):
-    """PlaNet reward predictor (no decoder in original)."""
+    """MLP that predicts the reward from (h, z)."""
 
     def __init__(self, d_h: int, d_z: int):
         super().__init__()
@@ -102,7 +96,17 @@ class PlaNetRewardPredictor(nn.Module):
 
 
 class PlaNetAdapter(BaseModelAdapter):
-    """Adapter for PlaNet (latent RSSM from pixels)."""
+    """Simplified adapter for PlaNet.
+
+    Here ``h`` is the GRU state, [batch, d_h], and ``z`` is a sample from a Gaussian, [batch, d_z].
+    No trained weights are provided.
+
+    Images must be 96x96.
+
+    Note:
+        ``dynamics`` returns ``h`` unchanged, not the prior. To get the prior, call
+        ``dynamics_model``, which returns ``(h_next, prior_mean)``.
+    """
 
     def __init__(self, config: AdapterConfig):
         super().__init__(config)
@@ -179,7 +183,7 @@ class PlaNetAdapter(BaseModelAdapter):
         return self.reward_predictor(h, z)
 
     def decode(self, h: torch.Tensor, z: torch.Tensor) -> None:
-        """PlaNet has no decoder."""
+        """Return None. This adapter has no image decoder."""
         del h, z
         return None
 

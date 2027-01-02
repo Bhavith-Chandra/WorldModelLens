@@ -1,20 +1,13 @@
-"""DreamerV1 adapter implementation.
+"""DreamerV1 adapter.
 
-Reference: "Dream to Control: Learning Behaviors by Latent Imagination" (Hafner et al., 2020)
+This module contains a simplified version of Dreamer (Hafner et al., 2019). Dreamer learns the same
+kind of world model as PlaNet, but trains an actor and a critic on imagined rollouts instead of
+planning.
 
-DreamerV1 was the first Dreamer paper. Key characteristics:
-- RSSM with discrete latent variables (like later Dreamers)
-- Image decoder for reconstruction
-- Value function and policy both trained from imagined trajectories
-- Uses ELU activation (vs SiLU in V3)
-- Simpler architecture than V2/V3
-
-Key differences from DreamerV2/V3:
-- ELU activations instead of SiLU
-- Simpler encoder/decoder architecture
-- Two-hot reward encoding (like V2)
-- No layer normalization in some components
-- Lower compute requirements
+References:
+    - Paper: `Dream to Control: Learning Behaviors by Latent Imagination
+      <https://arxiv.org/abs/1912.01603>`__
+    - Code: `danijar/dreamer <https://github.com/danijar/dreamer>`__
 """
 
 from typing import List, Optional, Tuple
@@ -26,7 +19,7 @@ from world_model_lens.core.types import WorldModelFamily
 
 
 class DreamerV1Encoder(nn.Module):
-    """DreamerV1 CNN encoder."""
+    """Convolutional image encoder. Expects 96x96 images."""
 
     def __init__(self, in_channels: int = 3, hidden_dim: int = 400):
         super().__init__()
@@ -50,7 +43,7 @@ class DreamerV1Encoder(nn.Module):
 
 
 class DreamerV1Decoder(nn.Module):
-    """DreamerV1 CNN decoder."""
+    """Convolutional image decoder. Outputs 96x96 images."""
 
     def __init__(self, hidden_dim: int = 400, out_channels: int = 3):
         super().__init__()
@@ -72,7 +65,7 @@ class DreamerV1Decoder(nn.Module):
 
 
 class DreamerV1Dynamics(nn.Module):
-    """DreamerV1 RSSM dynamics (GRU + prior)."""
+    """GRU step followed by an MLP that predicts the prior mean."""
 
     def __init__(self, d_z: int, d_action: int, d_h: int):
         super().__init__()
@@ -93,7 +86,7 @@ class DreamerV1Dynamics(nn.Module):
 
 
 class DreamerV1Posterior(nn.Module):
-    """DreamerV1 posterior model."""
+    """MLP that predicts the posterior mean and log standard deviation from (obs, h)."""
 
     def __init__(self, d_obs: int, d_h: int, d_z: int):
         super().__init__()
@@ -111,7 +104,7 @@ class DreamerV1Posterior(nn.Module):
 
 
 class DreamerV1RewardHead(nn.Module):
-    """DreamerV1 reward predictor (two-hot encoding)."""
+    """MLP that predicts reward logits over 255 bins from (h, z)."""
 
     def __init__(self, d_h: int, d_z: int, bins: int = 255, low: float = -20.0, high: float = 20.0):
         super().__init__()
@@ -130,7 +123,7 @@ class DreamerV1RewardHead(nn.Module):
 
 
 class DreamerV1ValueHead(nn.Module):
-    """DreamerV1 value predictor."""
+    """MLP that predicts value logits over 255 bins from (h, z)."""
 
     def __init__(self, d_h: int, d_z: int, bins: int = 255):
         super().__init__()
@@ -147,7 +140,7 @@ class DreamerV1ValueHead(nn.Module):
 
 
 class DreamerV1Actor(nn.Module):
-    """DreamerV1 policy (discrete actions)."""
+    """MLP that predicts 32 logits per action dimension from (h, z)."""
 
     def __init__(self, d_h: int, d_z: int, d_action: int, n_classes: int = 32):
         super().__init__()
@@ -164,14 +157,16 @@ class DreamerV1Actor(nn.Module):
 
 
 class DreamerV1Adapter(BaseModelAdapter):
-    """Adapter for DreamerV1.
+    """Simplified adapter for DreamerV1.
 
-    The original Dreamer algorithm with:
-    - RSSM latent dynamics
-    - Image reconstruction decoder
-    - Two-hot reward encoding
-    - Value and policy from imagined rollouts
-    - ELU activations
+    Here ``h`` is the GRU state, [batch, d_h], and ``z`` is a sample from a Gaussian, [batch, d_z].
+    Discrete latents only came with DreamerV2. No trained weights are provided.
+
+    Images must be 96x96.
+
+    Note:
+        ``dynamics`` returns ``h`` unchanged, not the prior. To get the prior, call
+        ``dynamics_model``, which returns ``(h_next, prior_mean)``.
     """
 
     def __init__(self, config: AdapterConfig):
@@ -263,7 +258,7 @@ class DreamerV1Adapter(BaseModelAdapter):
         h: torch.Tensor,
         z: torch.Tensor,
     ) -> Optional[torch.Tensor]:
-        """Predict reward."""
+        """Return reward logits over 255 bins, [batch, 255]."""
         return self.reward_head(h, z)
 
     def critic_forward(
@@ -271,7 +266,7 @@ class DreamerV1Adapter(BaseModelAdapter):
         h: torch.Tensor,
         z: torch.Tensor,
     ) -> Optional[torch.Tensor]:
-        """Predict value."""
+        """Return value logits over 255 bins, [batch, 255]."""
         return self.value_head(h, z)
 
     def actor_forward(
@@ -279,7 +274,7 @@ class DreamerV1Adapter(BaseModelAdapter):
         h: torch.Tensor,
         z: torch.Tensor,
     ) -> Optional[torch.Tensor]:
-        """Predict action."""
+        """Return action logits, [batch, d_action * 32]."""
         return self.actor(h, z)
 
     def initial_state(

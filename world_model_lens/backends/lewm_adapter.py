@@ -1,5 +1,8 @@
 """LeWorldModel (LeWM) Adapter for WorldModelLens.
 
+This module contains the adapter for LeWorldModel (Maes et al., 2026), a JEPA trained from pixels
+that predicts the next frame embedding from past embeddings and actions.
+
 Wraps a frozen ``stable_worldmodel.wm.lewm.LeWM`` (or compatible ``JEPA``) model
 with non-invasive, bit-exact PyTorch hooks across all encoder and predictor stages,
 plus mechanistic interpretability primitives:
@@ -18,6 +21,11 @@ plus mechanistic interpretability primitives:
   ``adaln_intervention(...)`` enable layer-selective necessity/sufficiency patching,
   gate-gain scaling (``alpha_l <- eta_l * alpha_l``), and closed-loop CEM evaluation
   under active interventions.
+
+References:
+    - Paper: `LeWorldModel: Stable End-to-End Joint-Embedding Predictive Architecture from Pixels
+      <https://arxiv.org/abs/2603.19312>`__
+    - Code: `lucas-maes/le-wm <https://github.com/lucas-maes/le-wm>`__
 """
 
 from __future__ import annotations
