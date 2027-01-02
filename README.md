@@ -79,12 +79,12 @@ Run these from the repo root. Keep the quotes, since some shells treat the brack
 
 ```bash
 pip install -e ".[viz]"    # Plotly image export (kaleido)
-pip install -e ".[api]"    # FastAPI server
+pip install -e ".[monitoring]"  # OpenTelemetry and Prometheus
 pip install -e ".[docs]"   # build the docs locally
 pip install -e ".[dev]"    # tests and linting
 
 # All extras
-pip install -e ".[dev,viz,api,docs]"
+pip install -e ".[dev,viz,monitoring,docs]"
 ```
 
 See the [installation guide](https://worldmodellens.readthedocs.io/en/latest/installation.html) for more.

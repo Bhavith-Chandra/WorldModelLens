@@ -39,8 +39,5 @@ RUN apt-get update && apt-get install -y \
 COPY pyproject.toml /app/
 RUN pip install --no-cache-dir -e .
 
-# Expose API port
-EXPOSE 8000
-
 # Default command
-CMD ["python", "-m", "world_model_lens.deployment.api"]
+CMD ["python3.10", "-c", "print('WorldModelLens ready')"]
