@@ -1,22 +1,12 @@
-"""Ha & Schmidhuber "World Models" adapter implementation.
+"""World Models adapter.
 
-Reference: "World Models" (Ha & Schmidhuber, 2018)
+This module contains a simplified version of World Models (Ha and Schmidhuber, 2018). A VAE
+compresses each frame, an RNN predicts the next latent, and a small linear controller picks the
+action. The paper tests it on car racing and, separately, on a VizDoom task.
 
-This adapter implements the classic World Models architecture:
-- VAE (Variational Autoencoder) for visual compression
-- MDN-RNN (Mixture Density Network + RNN) for latent dynamics
-- Simple linear controller for action selection
-
-The model was originally used for car racing in VizDoom.
-This adapter supports both the original MDN-RNN dynamics and can
-be extended to work with modern variants.
-
-Key characteristics:
-- Continuous VAE latent
-- MDN outputs mixture of Gaussians for next latent
-- Simple controller: linear(z, h) -> action
-- No built-in reward prediction (used with external reward)
-- Non-RL by default: can be extended for RL use
+References:
+    - Paper: `World Models <https://arxiv.org/abs/1803.10122>`__
+    - Code: `hardmaru/WorldModelsExperiments <https://github.com/hardmaru/WorldModelsExperiments>`__
 """
 
 from typing import List, Optional, Tuple
@@ -29,7 +19,9 @@ from world_model_lens.core.types import WorldModelFamily
 
 
 class VAEEncoder(nn.Module):
-    """VAE Encoder: image -> latent mean + logvar."""
+    """Convolutional encoder that predicts the latent mean and log variance. Expects 96x96
+    images.
+    """
 
     def __init__(self, in_channels: int = 3, latent_dim: int = 32):
         super().__init__()
@@ -56,7 +48,7 @@ class VAEEncoder(nn.Module):
 
 
 class VAEDecoder(nn.Module):
-    """VAE Decoder: latent -> image reconstruction."""
+    """Convolutional decoder from the latent to a 96x96 image."""
 
     def __init__(self, latent_dim: int = 32, out_channels: int = 3):
         super().__init__()
@@ -78,10 +70,7 @@ class VAEDecoder(nn.Module):
 
 
 class MDNRNN(nn.Module):
-    """Mixture Density Network RNN for latent dynamics.
-
-    Outputs parameters of a mixture of Gaussians for predicting next latent.
-    """
+    """GRU that predicts the next latent as a mixture of Gaussians."""
 
     def __init__(self, latent_dim: int, hidden_dim: int, action_dim: int, n_mixtures: int = 5):
         super().__init__()
@@ -136,10 +125,7 @@ class MDNRNN(nn.Module):
 
 
 class SimpleController(nn.Module):
-    """Simple linear controller: (z, h) -> action.
-
-    This is the controller from the original World Models paper.
-    """
+    """Linear controller from (z, h) to the action."""
 
     def __init__(self, latent_dim: int, hidden_dim: int, action_dim: int):
         super().__init__()
@@ -151,7 +137,19 @@ class SimpleController(nn.Module):
 
 
 class HaSchmidhuberWorldModelAdapter(BaseModelAdapter):
-    """Adapter for Ha & Schmidhuber "World Models" (VAE + MDN-RNN + Controller)."""
+    """Simplified adapter for World Models.
+
+    The model has three parts:
+
+    - ``vae_encoder`` and ``vae_decoder`` (V): turn a frame into a latent ``z`` and back
+    - ``mdn_rnn`` (M): predicts the next ``z`` as a mixture of 5 Gaussians per dimension
+    - ``controller`` (C): a linear layer from (z, h) to the action
+
+    Here ``h`` is the RNN state, [batch, d_h], and ``z`` is the VAE latent, [batch, d_z]. No trained
+    weights are provided.
+
+    Images must be 96x96.
+    """
 
     def __init__(self, config: AdapterConfig):
         super().__init__(config)

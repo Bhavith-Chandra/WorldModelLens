@@ -1,7 +1,11 @@
-"""DreamerV2 adapter implementation.
+"""DreamerV2 adapter.
 
-Differs from V3: Gaussian reward (not two-hot), ELU activations,
-no symlog, discrete z without symlog.
+This module contains the adapter for DreamerV2 (Hafner et al., 2020). DreamerV2 replaces the
+Gaussian latents of DreamerV1 with categorical ones.
+
+References:
+    - Paper: `Mastering Atari with Discrete World Models <https://arxiv.org/abs/2010.02193>`__
+    - Code: `danijar/dreamerv2 <https://github.com/danijar/dreamerv2>`__
 """
 
 from typing import Dict, List, Optional, Tuple
@@ -13,6 +17,8 @@ from world_model_lens.backends.base_adapter import BaseModelAdapter, AdapterConf
 
 
 class MLP(nn.Module):
+    """Linear layers with an activation between them."""
+
     def __init__(self, dims: List[int], activation: str = "elu"):
         super().__init__()
         self.layers = nn.ModuleList()
@@ -34,6 +40,8 @@ class MLP(nn.Module):
 
 
 class CNNEncoder(nn.Module):
+    """Convolutional encoder, averaged over height and width."""
+
     def __init__(self, in_channels: int, base_channels: int = 32, depth: int = 4):
         super().__init__()
         layers = []
@@ -58,6 +66,8 @@ class CNNEncoder(nn.Module):
 
 
 class VectorEncoder(nn.Module):
+    """MLP encoder for vector observations."""
+
     def __init__(self, d_obs: int, d_h: int):
         super().__init__()
         self.mlp = MLP([d_obs, d_h, d_h], activation="elu")
@@ -68,6 +78,8 @@ class VectorEncoder(nn.Module):
 
 
 class DreamerV2Encoder(nn.Module):
+    """Posterior: encodes the observation and combines it with ``h`` to get the latent logits."""
+
     def __init__(self, config: AdapterConfig):
         super().__init__()
         self.config = config
@@ -96,6 +108,8 @@ class DreamerV2Encoder(nn.Module):
 
 
 class DreamerV2DynamicsPredictor(nn.Module):
+    """Prior: MLP that predicts the latent logits from ``h`` alone."""
+
     def __init__(self, d_h: int, d_z: int):
         super().__init__()
         self.mlp = MLP([d_h, d_h, d_z], activation="elu")
@@ -105,6 +119,8 @@ class DreamerV2DynamicsPredictor(nn.Module):
 
 
 class DreamerV2Transition(nn.Module):
+    """GRU step from (h, z, action) to the next ``h``."""
+
     def __init__(self, d_z: int, d_action: int, d_h: int):
         super().__init__()
         self.gru = nn.GRUCell(input_size=d_z + d_action, hidden_size=d_h)
@@ -115,6 +131,8 @@ class DreamerV2Transition(nn.Module):
 
 
 class DreamerV2Decoder(nn.Module):
+    """MLP decoder from (h, z) to 4096 values."""
+
     def __init__(self, d_h: int, d_z: int):
         super().__init__()
         self.mlp = MLP([d_h + d_z, 1024, 4096], activation="elu")
@@ -125,6 +143,8 @@ class DreamerV2Decoder(nn.Module):
 
 
 class DreamerV2RewardHead(nn.Module):
+    """Linear layers that predict the reward mean and standard deviation from (h, z)."""
+
     def __init__(self, d_h: int, d_z: int):
         super().__init__()
         self.fc_mean = nn.Linear(d_h + d_z, 1)
@@ -138,6 +158,8 @@ class DreamerV2RewardHead(nn.Module):
 
 
 class DreamerV2ContinueHead(nn.Module):
+    """Linear layer that predicts the continue logit from (h, z)."""
+
     def __init__(self, d_h: int, d_z: int):
         super().__init__()
         self.fc = nn.Linear(d_h + d_z, 1)
@@ -148,6 +170,8 @@ class DreamerV2ContinueHead(nn.Module):
 
 
 class DreamerV2Actor(nn.Module):
+    """MLP that predicts ``n_classes`` logits per action dimension from (h, z)."""
+
     def __init__(self, d_h: int, d_z: int, d_action: int, n_classes: int = 32):
         super().__init__()
         self.n_classes = n_classes
@@ -161,6 +185,8 @@ class DreamerV2Actor(nn.Module):
 
 
 class DreamerV2Critic(nn.Module):
+    """MLP that predicts the value from (h, z)."""
+
     def __init__(self, d_h: int, d_z: int):
         super().__init__()
         self.mlp = MLP([d_h + d_z, 512, 1], activation="elu")
@@ -171,7 +197,7 @@ class DreamerV2Critic(nn.Module):
 
 
 class DreamerV2Adapter(BaseModelAdapter):
-    """DreamerV2 with ELU activations and Gaussian rewards."""
+    """Adapter for DreamerV2."""
 
     def __init__(self, config: AdapterConfig):
         super().__init__(config)
@@ -189,6 +215,7 @@ class DreamerV2Adapter(BaseModelAdapter):
         self._device = torch.device("cpu")
 
     def encode(self, obs: torch.Tensor, h_prev: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Compute the posterior logits."""
         if obs.dim() > 2:
             B = 1
         else:
@@ -201,14 +228,17 @@ class DreamerV2Adapter(BaseModelAdapter):
         return logits, logits
 
     def dynamics(self, h: torch.Tensor) -> torch.Tensor:
+        """Compute the prior logits from ``h``."""
         if h.dim() == 1:
             h = h.unsqueeze(0)
         return self.dynamics.mlp(h)
 
     def decode(self, h: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
+        """Decode (h, z) to 4096 values."""
         return self.decoder(h, z)
 
     def predict_reward(self, h: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
+        """Return the reward mean and standard deviation, [batch, 2]."""
         if h.dim() == 1:
             h = h.unsqueeze(0)
         if z.dim() == 1:
@@ -216,6 +246,7 @@ class DreamerV2Adapter(BaseModelAdapter):
         return self.reward_head(h, z)
 
     def predict_continue(self, h: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
+        """Return the continue logit, [batch, 1]."""
         if h.dim() == 1:
             h = h.unsqueeze(0)
         if z.dim() == 1:
@@ -223,6 +254,7 @@ class DreamerV2Adapter(BaseModelAdapter):
         return self.continue_head(h, z)
 
     def actor_forward(self, h: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
+        """Return action logits, [batch, d_action, n_classes]."""
         if h.dim() == 1:
             h = h.unsqueeze(0)
         if z.dim() == 1:
@@ -230,6 +262,7 @@ class DreamerV2Adapter(BaseModelAdapter):
         return self.actor(h, z)
 
     def critic_forward(self, h: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
+        """Return the value, [batch, 1]."""
         if h.dim() == 1:
             h = h.unsqueeze(0)
         if z.dim() == 1:
@@ -237,6 +270,7 @@ class DreamerV2Adapter(BaseModelAdapter):
         return self.critic(h, z)
 
     def initial_state(self, batch_size: int = 1) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Return the initial (h, z)."""
         h = torch.zeros(batch_size, self.config.d_h, device=self._device)
         z_prior_logits = self.dynamics(h)
         z_onehot = self.sample_z(z_prior_logits, temperature=1.0, sample=False)
@@ -244,6 +278,7 @@ class DreamerV2Adapter(BaseModelAdapter):
         return h, z
 
     def named_parameters(self) -> Dict[str, torch.Tensor]:
+        """Return the parameters by name."""
         params = {}
         for name, param in self.named_parameters(full=True):
             params[name] = param

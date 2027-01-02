@@ -1,7 +1,12 @@
-"""V-JEPA (Video Joint-Embedding Predictive Architecture) Adapter.
+"""V-JEPA adapter.
 
-Implements 3D spatiotemporal tubelet embedding, 3D Vision Transformer context encoder,
-and 3D Predictor for video world model evaluation in World Model Lens.
+This module contains the adapter for V-JEPA (Bardes et al., 2024), the video version of I-JEPA. It
+sees part of a video and predicts the embeddings of the part it cannot see.
+
+References:
+    - Paper: `Revisiting Feature Prediction for Learning Visual Representations from Video
+      <https://arxiv.org/abs/2404.08471>`__
+    - Code: `facebookresearch/jepa <https://github.com/facebookresearch/jepa>`__
 """
 
 import torch
@@ -277,7 +282,25 @@ class VJEPAPredictor(HookedRootModule):
     supports_rl=False, supports_video=True,
 )
 class VJEPAAdapter(BaseModelAdapter, HookedRootModule):
-    """Hookable V-JEPA v1 model with strict Meta checkpoint loading."""
+    """Adapter for V-JEPA (the first version, not V-JEPA 2).
+
+    The model has three parts:
+
+    - ``context_encoder``: a ViT over video tubelets that encodes the visible patches
+    - ``target_encoder``: the EMA copy of the context encoder, which encodes the full video
+    - ``predictor``: a smaller ViT that predicts the target embeddings from the context embeddings
+
+    The default config is Meta's ViT-L/16 with 16 frames at 224x224. ``from_checkpoint`` loads
+    Meta's checkpoint strictly, so a missing or unexpected weight raises an error.
+
+    Pass your own masks to ``predict_masked``. Without masks, ``dynamics`` uses the first half of
+    the patches to predict the second half, which is not how the model was trained.
+
+    The training loss is not included.
+
+    Note:
+        The outputs have not been compared with Meta's code on the released weights.
+    """
 
     def __init__(self, config: Optional[WorldModelConfig] = None):
         if config is None:
@@ -327,17 +350,29 @@ class VJEPAAdapter(BaseModelAdapter, HookedRootModule):
         )
 
     def add_hook(self, hook_point: str, hook_fn: Any) -> HookPoint:
+        """Register ``hook_fn`` on a hook point and return the :class:`HookPoint`."""
         hp = HookPoint(name=hook_point, fn=hook_fn)
         self.hooks.register(hp)
         return hp
 
     def remove_hook(self, handle_or_name: Any) -> None:
+        """Remove one hook, or every hook registered under a name."""
         if isinstance(handle_or_name, HookPoint):
             self.hooks.remove(handle_or_name)
         else:
             self.hooks.clear(str(handle_or_name))
 
     def encode(self, obs: torch.Tensor, state: Optional[torch.Tensor] = None) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Encode a video with the context encoder.
+
+        Args:
+            obs: Video of shape [batch, channels, frames, height, width].
+            state: Not used.
+
+        Returns:
+            The context embeddings [batch, n_patches, d_embed], twice. Only the context patches are
+            encoded if ``last_context_ids`` is set.
+        """
         self.context_encoder.hooks = self.hooks
         self.context_encoder.current_timestep = self.current_timestep
         if self.last_context_ids is not None:
@@ -347,12 +382,22 @@ class VJEPAAdapter(BaseModelAdapter, HookedRootModule):
         return ctx_latents, ctx_latents
 
     def target_encode(self, obs: torch.Tensor) -> torch.Tensor:
+        """Encode the full video with the EMA target encoder, without gradients."""
         self.target_encoder.hooks = self.hooks
         self.target_encoder.current_timestep = self.current_timestep
         with torch.no_grad():
             return self.target_encoder(obs)
 
     def dynamics(self, state: torch.Tensor, action: Optional[torch.Tensor] = None) -> torch.Tensor:
+        """Predict the target patch embeddings from the context embeddings.
+
+        Args:
+            state: Embeddings of the context patches, or of all patches, [batch, n_patches,
+            d_embed]. action: Not used.
+
+        Returns:
+            Predicted embeddings of the target patches, [batch, n_targets, d_embed].
+        """
         n_patches = self.context_encoder.patch_embed.n_patches
         if self.last_context_ids is None or self.last_target_ids is None:
             ctx_ids = list(range(int(n_patches * 0.5)))

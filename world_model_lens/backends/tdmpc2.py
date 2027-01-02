@@ -1,7 +1,12 @@
-"""TD-MPC2 adapter implementation.
+"""TD-MPC2 adapter.
 
-TD-MPC2 has no explicit decoder and no recurrent state.
-Uses ResNet encoder and continuous latent.
+This module contains a simplified version of TD-MPC2 (Hansen et al., 2023). TD-MPC2 learns a latent
+dynamics model with no decoder and picks actions by planning with it.
+
+References:
+    - Paper: `TD-MPC2: Scalable, Robust World Models for Continuous Control
+      <https://arxiv.org/abs/2310.16828>`__
+    - Code: `nicklashansen/tdmpc2 <https://github.com/nicklashansen/tdmpc2>`__
 """
 
 from typing import List, Optional, Tuple
@@ -12,6 +17,8 @@ from world_model_lens.backends.base_adapter import BaseModelAdapter, AdapterConf
 
 
 class ResBlock(nn.Module):
+    """Two linear layers with ReLU and a residual connection."""
+
     def __init__(self, dim: int):
         super().__init__()
         self.block = nn.Sequential(
@@ -26,6 +33,8 @@ class ResBlock(nn.Module):
 
 
 class ResNetEncoder(nn.Module):
+    """Residual MLP that encodes a flat observation into the latent."""
+
     def __init__(self, d_obs: int, d_h: int):
         super().__init__()
         self.net = nn.Sequential(
@@ -41,6 +50,8 @@ class ResNetEncoder(nn.Module):
 
 
 class MLPDynamics(nn.Module):
+    """MLP that predicts the next latent from (latent, action)."""
+
     def __init__(self, d_h: int, d_action: int):
         super().__init__()
         self.net = nn.Sequential(
@@ -55,6 +66,8 @@ class MLPDynamics(nn.Module):
 
 
 class RewardPredictor(nn.Module):
+    """MLP that predicts the reward from (h, z)."""
+
     def __init__(self, d_h: int, d_z: int):
         super().__init__()
         self.net = nn.Sequential(
@@ -69,6 +82,8 @@ class RewardPredictor(nn.Module):
 
 
 class PolicyHead(nn.Module):
+    """Gaussian policy: a linear mean and a standard deviation that is the same for every state."""
+
     def __init__(self, d_h: int, d_action: int):
         super().__init__()
         self.mean = nn.Linear(d_h, d_action)
@@ -81,6 +96,8 @@ class PolicyHead(nn.Module):
 
 
 class ValueHead(nn.Module):
+    """MLP that predicts the value from (h, z)."""
+
     def __init__(self, d_h: int, d_z: int):
         super().__init__()
         self.net = nn.Sequential(
@@ -95,9 +112,10 @@ class ValueHead(nn.Module):
 
 
 class TDMPC2Adapter(BaseModelAdapter):
-    """TD-MPC2: Temporal Difference MPC.
+    """Simplified adapter for TD-MPC2.
 
-    Continuous latent with no recurrent state. No decoder.
+    The latent is continuous, [batch, d_h], and there is no recurrent state, so ``h`` and ``z`` are
+    the same kind of vector. The authors' released checkpoints cannot be loaded.
     """
 
     def __init__(self, config: AdapterConfig):
@@ -124,6 +142,15 @@ class TDMPC2Adapter(BaseModelAdapter):
         self._device = torch.device("cpu")
 
     def encode(self, obs: torch.Tensor, h_prev: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Encode an observation into the latent.
+
+        Args:
+            obs: Observation, flattened to [batch, d_obs].
+            h_prev: Not used.
+
+        Returns:
+            The latent [batch, d_h], twice.
+        """
         del h_prev
         if obs.dim() > 2:
             obs = obs.flatten(start_dim=1)
@@ -134,9 +161,11 @@ class TDMPC2Adapter(BaseModelAdapter):
         return z, z
 
     def dynamics_fn(self, h: torch.Tensor, action: torch.Tensor) -> torch.Tensor:
+        """Predict the next latent from a latent and an action."""
         return self.dynamics_model(h, action)
 
     def dynamics(self, h: torch.Tensor) -> torch.Tensor:
+        """Return ``h`` unchanged. TD-MPC2 has no prior. Use ``transition`` to step forward."""
         return h if h.dim() > 1 else h.unsqueeze(0)
 
     def sample_z(
@@ -145,14 +174,17 @@ class TDMPC2Adapter(BaseModelAdapter):
         temperature: float = 1.0,
         sample: bool = True,
     ) -> torch.Tensor:
+        """Return the latent unchanged, since it is not random."""
         del temperature, sample
         return logits_or_repr
 
     def decode(self, h: torch.Tensor, z: torch.Tensor) -> None:
+        """Return None. TD-MPC2 has no decoder."""
         del h, z
         return None
 
     def predict_reward(self, h: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
+        """Return the predicted reward, [batch, 1]."""
         if h.dim() == 1:
             h = h.unsqueeze(0)
         if z.dim() == 1:
@@ -160,16 +192,19 @@ class TDMPC2Adapter(BaseModelAdapter):
         return self.reward_predictor(h, z)
 
     def predict_continue(self, h: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
+        """Return zeros. There is no continue head."""
         batch_size = h.shape[0] if h.dim() > 1 else 1
         return torch.zeros(batch_size, 1, device=h.device)
 
     def actor_forward(self, h: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
+        """Return the policy mean and standard deviation, [batch, 2 * d_action]."""
         del z
         if h.dim() == 1:
             h = h.unsqueeze(0)
         return self.policy(h)
 
     def critic_forward(self, h: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
+        """Return the predicted value, [batch, 1]."""
         if h.dim() == 1:
             h = h.unsqueeze(0)
         if z.dim() == 1:
@@ -182,6 +217,16 @@ class TDMPC2Adapter(BaseModelAdapter):
         z: torch.Tensor,
         action: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
+        """Predict the next latent.
+
+        Args:
+            h: Not used.
+            z: Current latent, [batch, d_h].
+            action: Action, [batch, d_action]. Zeros if not given.
+
+        Returns:
+            The next latent, [batch, d_h].
+        """
         del h
         if z.dim() == 1:
             z = z.unsqueeze(0)
@@ -196,6 +241,7 @@ class TDMPC2Adapter(BaseModelAdapter):
         batch_size: int = 1,
         device: Optional[torch.device] = None,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Return zeros for ``h`` and ``z``."""
         if device is None:
             device = self._device
         h = torch.zeros(batch_size, self.latent_dim, device=device)

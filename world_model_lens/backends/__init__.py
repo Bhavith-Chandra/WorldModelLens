@@ -4,7 +4,7 @@ This package contains adapters for various world model types:
 
 RL World Models:
 - DreamerV3Adapter, DreamerV2Adapter: Dreamer model family
-- IRISAdapter: Iterative reinforcement learning with imagined states
+- IRISAdapter: Transformer world model over discrete image tokens
 - TDMPC2Adapter: TD-MPC2 model-based RL
 
 Non-RL World Models:
