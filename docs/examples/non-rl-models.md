@@ -19,8 +19,8 @@ These examples show that the same tooling works even when the model is not organ
 - `world_model_lens.HookedWorldModel`
 
 Related API pages:
-- [backends.md](C:\Users\user\Desktop\WorldModelLens\docs\api\backends.md)
-- [core.md](C:\Users\user\Desktop\WorldModelLens\docs\api\core.md)
+- [Backends API](../api/backends.md)
+- [Core API](../api/core.md)
 
 ### How To Run
 
@@ -61,8 +61,8 @@ You should see a successful forward pass over a frame sequence, plus cache keys 
 - `world_model_lens.analysis.BeliefAnalyzer`
 
 Related API pages:
-- [probing.md](C:\Users\user\Desktop\WorldModelLens\docs\api\probing.md)
-- [analysis.md](C:\Users\user\Desktop\WorldModelLens\docs\api\analysis.md)
+- [Probing API](../api/probing.md)
+- [Analysis API](../api/analysis.md)
 
 ### How To Run
 
@@ -103,9 +103,9 @@ You should see PCA summary information, trajectory metrics, cluster information,
 - geometry and temporal-memory tools
 
 Related API pages:
-- [backends.md](C:\Users\user\Desktop\WorldModelLens\docs\api\backends.md)
-- [analysis.md](C:\Users\user\Desktop\WorldModelLens\docs\api\analysis.md)
-- [probing.md](C:\Users\user\Desktop\WorldModelLens\docs\api\probing.md)
+- [Backends API](../api/backends.md)
+- [Analysis API](../api/analysis.md)
+- [Probing API](../api/probing.md)
 
 ### How To Run
 
@@ -138,4 +138,4 @@ You should see summary statistics for the generated trajectories, followed by su
 
 ## Next Example
 
-- [causal-analysis.md](C:\Users\user\Desktop\WorldModelLens\docs\examples\causal-analysis.md)
+- [Causal Analysis](causal-analysis.md)

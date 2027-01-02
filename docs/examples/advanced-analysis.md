@@ -19,8 +19,8 @@ These examples build on the basic cache and intervention workflows to answer hig
 - cached trajectories and imagined trajectories
 
 Related API pages:
-- [analysis.md](C:\Users\user\Desktop\WorldModelLens\docs\api\analysis.md)
-- [causal.md](C:\Users\user\Desktop\WorldModelLens\docs\api\causal.md)
+- [Analysis API](../api/analysis.md)
+- [Causal API](../api/causal.md)
 
 ### How To Run
 
@@ -71,8 +71,8 @@ Use belief analysis when the question is: "Where is the model uncertain, brittle
 - disentanglement scoring utilities inside the analysis package
 
 Related API pages:
-- [analysis.md](C:\Users\user\Desktop\WorldModelLens\docs\api\analysis.md)
-- [probing.md](C:\Users\user\Desktop\WorldModelLens\docs\api\probing.md)
+- [Analysis API](../api/analysis.md)
+- [Probing API](../api/probing.md)
 
 ### How To Run
 
@@ -112,5 +112,5 @@ Use disentanglement analysis when the question is: "Is the representation organi
 
 ## Next Examples
 
-- [non-rl-models.md](C:\Users\user\Desktop\WorldModelLens\docs\examples\non-rl-models.md)
-- [causal-analysis.md](C:\Users\user\Desktop\WorldModelLens\docs\examples\causal-analysis.md)
+- [Non-RL World Models](non-rl-models.md)
+- [Causal Analysis](causal-analysis.md)
