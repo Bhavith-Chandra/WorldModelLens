@@ -16,7 +16,7 @@ World Model Lens provides **production-grade observability** for world model res
 | **Debugging** | Replay failed trajectories, trace error propagation, find bottlenecks |
 | **Mechanistic Understanding** | Causal tracing, circuit discovery, probe for concepts |
 | **Benchmarking** | Standardized metrics for disentanglement, probing, causal effects |
-| **Research** | Novel MI techniques: SAEs, cross-modal probing, uncertainty estimation |
+| **Research** | Novel MI techniques: cross-modal probing, uncertainty estimation |
 ---
 
 ## Supported Models

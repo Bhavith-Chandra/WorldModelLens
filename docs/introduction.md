@@ -135,7 +135,6 @@ See the {doc}`glossary` for a full reference of terms used across the library.
 | `probing` | Linear probes, geometry analysis, temporal memory probing |
 | `patching` | Activation patching, causal tracing, circuit discovery |
 | `causal` | Formal causal effect estimation and trajectory attribution |
-| `sae` | Sparse autoencoder training and evaluation |
 | `branching` | Imagination branching and counterfactual rollouts |
 | `visualization` | Latent space plots, prediction visualizations, intervention maps |
 | `cli` | `wml` command-line interface |
